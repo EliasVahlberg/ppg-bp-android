@@ -32,7 +32,11 @@ object Bundles {
      * Write the manifest of a recording that never got one because the process
      * died before `stopSession()`. Returns false when there is nothing to recover
      * or the recording is still running.
+     *
+     * Synchronized because the periodic and the on-launch worker can run at once
+     * and would otherwise write the same temporary file.
      */
+    @Synchronized
     fun recover(dir: File): Boolean {
         if (File(dir, MANIFEST).exists() || SessionWriter.isOpen(dir)) return false
         val rops = dir.listFiles { f -> f.name.endsWith(".rop") && f.length() > ROP_HEADER_SIZE }
