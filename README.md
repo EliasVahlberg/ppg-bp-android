@@ -14,6 +14,8 @@ The app connects to a Polar Verity Sense and streams PPG (176 Hz, 4-channel), ac
 
 It also pairs with and reads an Omron blood pressure cuff over BLE (reverse-engineered protocol, since the cuff has no public API) to collect calibration data. Recording is fully offline; staged bundles sync to a server over HTTP whenever one is reachable, with no cloud dependency and no requirement to be online while recording. A foreground service keeps recording alive when the app goes to background.
 
+**The app deletes recordings from the phone.** Seven days after an upload, it removes a recording if the server reports it `complete` and holds every file with a matching SHA-256. Back up the server to a second machine. An hourly job also repairs recordings that a crash left without a manifest, and retries uploads.
+
 ## Why native Kotlin, not a cross-platform framework
 
 The Polar BLE SDK is Kotlin/Java-first. Background BLE streaming reliability on Android already has enough sharp edges (service lifecycle, battery optimization killing connections, GATT callback threading) without adding a cross-platform bridge on top of it.
