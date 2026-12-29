@@ -418,7 +418,9 @@ private fun RecorderScreen(
             viewModel.summary?.let { sum ->
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "Recordings on phone: ${"%.1f".format(sum.totalBytes / 1e9)} GB",
+                        "Recordings on phone: " +
+                            if (sum.totalBytes >= 1e9) "${"%.1f".format(sum.totalBytes / 1e9)} GB"
+                            else "${"%.0f".format(sum.totalBytes / 1e6)} MB",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
