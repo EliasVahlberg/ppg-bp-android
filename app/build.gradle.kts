@@ -203,7 +203,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     // Polar BLE SDK 7.x — Coroutines-based API. Pinned to 7.1.0 (April 2026).
-    implementation("com.github.polarofficial:polar-ble-sdk:7.1.0")
+    implementation("com.github.polarofficial:polar-ble-sdk:9.1.0")
 
     // Polar SDK transitive deps that we need explicitly (per their README).
     implementation("io.reactivex.rxjava3:rxjava:3.1.6")
