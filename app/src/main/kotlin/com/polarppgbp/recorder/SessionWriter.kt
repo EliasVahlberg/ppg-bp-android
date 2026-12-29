@@ -72,6 +72,17 @@ class SessionWriter(
     private val rotationPeriodMinutes: Int = 15,
 ) : AutoCloseable {
 
+    companion object {
+        private val open = java.util.Collections.synchronizedSet(HashSet<String>())
+
+        /**
+         * True while a writer in this process is recording into [dir]. A recording
+         * in progress has no manifest yet, which is otherwise indistinguishable from
+         * one abandoned by a crash, so recovery must ask before touching it.
+         */
+        fun isOpen(dir: File): Boolean = dir.absolutePath in open
+    }
+
     private val rotationPeriodMs: Long = TimeUnit.MINUTES.toMillis(rotationPeriodMinutes.toLong())
 
     /** Set once, from the first sample seen across the whole session. */
@@ -93,6 +104,7 @@ class SessionWriter(
     private var endedAtEpochSec: Double = startedAtEpochSec
 
     init {
+        open.add(sessionDir.absolutePath)
         sessionDir.mkdirs()
     }
 
@@ -185,6 +197,7 @@ class SessionWriter(
             st.writer = null
         }
         writeManifest()
+        open.remove(sessionDir.absolutePath)
     }
 
     private fun writeManifest() {

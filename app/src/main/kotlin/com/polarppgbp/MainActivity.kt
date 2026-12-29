@@ -7,6 +7,8 @@
 
 package com.polarppgbp
 
+import com.polarppgbp.sync.RecordingSummary
+import com.polarppgbp.sync.Bundles
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -412,6 +414,22 @@ private fun RecorderScreen(
             }
 
             Spacer(Modifier.height(Spacing.sm))
+
+            viewModel.summary?.let { sum ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Recordings on phone: ${"%.1f".format(sum.totalBytes / 1e9)} GB",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Not yet on server: ${"%.1f".format(sum.unsyncedHours)} h " +
+                            "(${sum.unsyncedCount} recordings)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (sum.unsyncedCount == 0) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
 
             // Recent sessions list.
             Text(
@@ -1161,42 +1179,19 @@ class MainViewModel(application: android.app.Application) : AndroidViewModel(app
         metrics = repo.metrics
         recording = repo.recording
         refreshSessions()
-        sweepUnsyncedBundles()
+        SyncScheduler.scheduleMaintenance(application, repo.bundlesRoot())
     }
 
-    /**
-     * Re-enqueue any recorded bundle that never made it to the server.
-     *
-     * A session is enqueued for upload exactly once, when recording stops
-     * (RecordingService "STOP"). If that WorkManager job exhausts its retries --
-     * server unreachable for long enough, WiFi lost mid-upload, phone rebooted
-     * while offline -- nothing re-enqueued it, and since local bundles are never
-     * deleted the recording then sat on the phone indefinitely: present locally,
-     * absent from the server, with nothing surfacing that anything was wrong.
-     *
-     * Observed live: three sessions recorded during the 2026-07-27 calibration
-     * visit were still `open` server-side four days later, with only a stray ACC
-     * file staged and no PPG at all. The sweep that recovers this
-     * (SyncScheduler.enqueueAllUnsynced) already existed, but was wired only into
-     * DebugCommandReceiver, which lives in src/debug and so does not exist in the
-     * release build the phones actually run -- meaning there was no retry path at
-     * all in practice.
-     *
-     * Runs on every app start. It is a directory listing filtered to bundles with
-     * a manifest and no completion marker, and enqueue is unique-per-bundle with
-     * KEEP, so re-running cannot duplicate work or disturb an upload in flight.
-     */
-    private fun sweepUnsyncedBundles() {
-        val root = SharedRepo.repo?.bundlesRoot() ?: return
-        val n = SyncScheduler.enqueueAllUnsynced(context, root)
-        // Logged even when nothing needed re-queuing: the failure this exists to
-        // catch was silent, so "swept, found nothing" is itself worth having in a
-        // bug report, and it is one line per app start.
-        Log.i("MainActivity", "startup sync sweep: re-enqueued $n unsynced bundle(s)")
-    }
+    var summary: RecordingSummary? by mutableStateOf(null)
+        private set
 
     fun refreshSessions() {
         sessions = SharedRepo.repo?.listRecentSessions(8) ?: emptyList()
+        val root = SharedRepo.repo?.bundlesRoot() ?: return
+        // Walks every recording file, so not on the UI thread.
+        viewModelScope.launch {
+            summary = withContext(Dispatchers.IO) { Bundles.summarize(root) }
+        }
     }
 
     // ---- calibration session markers ----

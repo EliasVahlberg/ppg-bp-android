@@ -9,9 +9,11 @@ package com.polarppgbp.sync
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.File
@@ -31,6 +33,22 @@ object SyncScheduler {
             .build()
         WorkManager.getInstance(context)
             .enqueueUniqueWork("sync_${bundleDir.name}", ExistingWorkPolicy.KEEP, req)
+    }
+
+    /** Run [MaintenanceWorker] hourly, and once now. Safe to call repeatedly. */
+    fun scheduleMaintenance(context: Context, root: File) {
+        val data = workDataOf(MaintenanceWorker.KEY_ROOT to root.absolutePath)
+        val wm = WorkManager.getInstance(context)
+        wm.enqueueUniquePeriodicWork(
+            "maintenance",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<MaintenanceWorker>(1, TimeUnit.HOURS).setInputData(data).build(),
+        )
+        wm.enqueueUniqueWork(
+            "maintenance_now",
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<MaintenanceWorker>().setInputData(data).build(),
+        )
     }
 
     /**

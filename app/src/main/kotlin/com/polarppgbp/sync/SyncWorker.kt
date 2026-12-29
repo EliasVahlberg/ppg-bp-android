@@ -56,17 +56,31 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return try {
             val mf = JSONObject(manifest.readText())
             val uuid = mf.getString("session_uuid")
-            val deviceName = mf.optString("device_name").ifBlank { null }
+            val deviceName = if (mf.isNull("device_name")) null else mf.getString("device_name").ifBlank { null }
+
+            // Ask first: a lost marker must not cost a full re-upload (#24), and an
+            // upload cut off by Android's job time limit must continue, not restart.
+            val remote = ServerIndex.fetch(base, token)[uuid]
+            if (remote?.status == "converting" || Bundles.isHeldByServer(dir, remote)) {
+                File(dir, MARKER).writeText(System.currentTimeMillis().toString())
+                Log.i(TAG, "server already has $uuid (${remote?.status})")
+                return Result.success()
+            }
 
             openSession(base, token, uuid, deviceName)
             val files = dir.listFiles { f -> f.isFile && f.name != MARKER }
                 ?.sortedBy { it.name } ?: emptyList()
-            for (f in files) putFile(base, token, uuid, f)
+            for (f in files) {
+                if (isStopped) return Result.retry()
+                if (remote?.files?.get(f.name)?.sha256 != Bundles.sha256(f)) putFile(base, token, uuid, f)
+            }
             val completeResp = complete(base, token, uuid)
 
             File(dir, MARKER).writeText(System.currentTimeMillis().toString())
             Log.i(TAG, "synced $uuid (${files.size} files): $completeResp")
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "sync failed for $dirPath: ${e.message}", e)
             if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
